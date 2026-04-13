@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "s3explore"
+version = "0.1.0"
+description = "Query S3 files with SQL — no database, no pipeline, no infrastructure."
+requires-python = ">=3.9"
+dependencies = [
+    "chdb>=2.0.2",
+    "boto3>=1.34.0",
+    "click>=8.1.0",
+    "pandas>=2.0.0",
+]
+
+[project.scripts]
+s3explore = "s3explore:cli"
+
+[tool.setuptools]
+py-modules = ["s3explore"]
