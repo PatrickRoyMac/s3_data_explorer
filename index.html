@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Data Discovery Before the Pipeline — s3explore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  /* shadcn/ui design tokens — light mode */
+  --background:    #ffffff;
+  --foreground:    #09090b;
+  --card:          #ffffff;
+  --card-fg:       #09090b;
+  --muted:         #f4f4f5;
+  --muted-fg:      #71717a;
+  --border:        #e4e4e7;
+  --input:         #e4e4e7;
+  --primary:       #18181b;
+  --primary-fg:    #fafafa;
+  --secondary:     #f4f4f5;
+  --secondary-fg:  #18181b;
+  --accent:        #f4f4f5;
+  --destructive:   #dc2626;
+  --ring:          #a1a1aa;
+
+  /* shadcn chart palette */
+  --chart-1: #e07234;
+  --chart-2: #3a9d8a;
+  --chart-3: #2d5a8e;
+  --chart-4: #c9a227;
+  --chart-5: #8b5cf6;
+
+  /* radius scale */
+  --radius:    0.625rem;
+  --radius-sm: 0.375rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-full: 9999px;
+
+  /* shadows */
+  --shadow-sm: 0 1px 2px 0 rgba(0,0,0,.05);
+  --shadow:    0 1px 3px 0 rgba(0,0,0,.1), 0 1px 2px -1px rgba(0,0,0,.1);
+  --shadow-md: 0 4px 6px -1px rgba(0,0,0,.1), 0 2px 4px -2px rgba(0,0,0,.1);
+
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── LAYOUT ── */
+.site-header {
+  border-bottom: 1px solid var(--border);
+  background: rgba(255,255,255,0.8);
+  backdrop-filter: blur(8px);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.header-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 24px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.logo {
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--foreground);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.logo-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-full);
+  background: var(--muted);
+  color: var(--muted-fg);
+  font-size: 11px;
+  font-weight: 500;
+  font-family: var(--font-mono);
+}
+
+.header-links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+.btn-outline {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--foreground);
+}
+.btn-outline:hover { background: var(--muted); }
+.btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-fg);
+}
+.btn-primary:hover { background: #27272a; }
+
+/* ── MAIN ── */
+.main {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 0 24px 80px;
+}
+
+/* ── SEPARATOR ── */
+.separator {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 48px 0;
+}
+
+/* ── BADGE ── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 500;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.badge-default  { background: var(--primary); color: var(--primary-fg); }
+.badge-secondary{ background: var(--secondary); color: var(--secondary-fg); border: 1px solid var(--border); }
+.badge-outline  { background: transparent; border: 1px solid var(--border); color: var(--muted-fg); }
+.badge-amber    { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+.badge-blue     { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+.badge-green    { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
+.badge-red      { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+
+/* ── CARD ── */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.card-header {
+  padding: 20px 24px 0;
+}
+.card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+  margin-bottom: 4px;
+}
+.card-description {
+  font-size: 13px;
+  color: var(--muted-fg);
+}
+.card-content {
+  padding: 20px 24px 24px;
+}
+
+/* ── HERO ── */
+.hero {
+  padding: 72px 0 60px;
+}
+
+.hero-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.hero h1 {
+  font-size: clamp(30px, 5vw, 52px);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  color: var(--foreground);
+  margin-bottom: 20px;
+}
+
+.hero-lead {
+  font-size: 17px;
+  color: var(--muted-fg);
+  max-width: 560px;
+  line-height: 1.7;
+  margin-bottom: 32px;
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 60px;
+}
+
+.install-command {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 14px;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--foreground);
+}
+.install-command span { color: var(--muted-fg); }
+
+/* ── STAT ROW ── */
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+.stat-cell {
+  padding: 24px;
+  background: var(--card);
+  border-right: 1px solid var(--border);
+}
+.stat-cell:last-child { border-right: none; }
+.stat-number {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  margin-bottom: 4px;
+  color: var(--foreground);
+}
+.stat-label {
+  font-size: 12px;
+  color: var(--muted-fg);
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .stat-row { grid-template-columns: repeat(2, 1fr); }
+  .stat-cell:nth-child(2) { border-right: none; }
+  .stat-cell:nth-child(1),
+  .stat-cell:nth-child(2) { border-bottom: 1px solid var(--border); }
+}
+
+/* ── SECTION ── */
+.section { padding: 48px 0; }
+
+.section-eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted-fg);
+  margin-bottom: 12px;
+}
+
+.section h2 {
+  font-size: clamp(22px, 3.5vw, 32px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin-bottom: 16px;
+}
+
+.section-body {
+  font-size: 15px;
+  color: var(--muted-fg);
+  max-width: 620px;
+  line-height: 1.7;
+  margin-bottom: 28px;
+}
+.section-body strong { color: var(--foreground); font-weight: 600; }
+
+/* ── CALLOUT ── */
+.callout {
+  display: flex;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--muted);
+  margin: 24px 0;
+}
+.callout-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.callout-body { font-size: 14px; color: var(--muted-fg); line-height: 1.6; }
+.callout-body strong { color: var(--foreground); }
+.callout.blue { background: #eff6ff; border-color: #bfdbfe; }
+.callout.amber { background: #fffbeb; border-color: #fde68a; }
+
+/* ── CODE BLOCK ── */
+.code-block {
+  background: #09090b;
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin: 24px 0;
+  border: 1px solid #27272a;
+}
+
+.code-block-header {
+  background: #18181b;
+  border-bottom: 1px solid #27272a;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.window-dots {
+  display: flex;
+  gap: 6px;
+}
+.window-dot {
+  width: 11px; height: 11px;
+  border-radius: 50%;
+}
+.window-dot:nth-child(1) { background: #ff5f57; }
+.window-dot:nth-child(2) { background: #febc2e; }
+.window-dot:nth-child(3) { background: #28c840; }
+
+.code-block-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #52525b;
+}
+
+.code-block-body {
+  padding: 20px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.9;
+  color: #a1a1aa;
+}
+
+.t-prompt { color: #3f3f46; }
+.t-cmd    { color: #e4e4e7; }
+.t-str    { color: #86efac; }
+.t-kw     { color: #93c5fd; }
+.t-comment{ color: #52525b; }
+.t-ok     { color: #4ade80; }
+.t-line   { display: block; }
+
+/* ── AI CONVERSATION ── */
+.ai-thread {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  margin: 24px 0;
+  box-shadow: var(--shadow-sm);
+}
+
+.ai-turn {
+  padding: 18px 20px;
+  display: flex;
+  gap: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.ai-turn:last-child { border-bottom: none; }
+
+.ai-avatar {
+  width: 30px; height: 30px;
+  border-radius: var(--radius-sm);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.ai-avatar.user   { background: var(--muted); color: var(--muted-fg); border: 1px solid var(--border); }
+.ai-avatar.claude { background: #09090b; color: #fafafa; }
+
+.ai-turn-body { flex: 1; }
+.ai-turn-name { font-size: 12px; font-weight: 600; color: var(--muted-fg); margin-bottom: 6px; }
+.ai-turn-text { font-size: 14px; color: var(--foreground); line-height: 1.65; }
+.ai-turn-text code {
+  font-family: var(--font-mono); font-size: 12px;
+  background: var(--muted); padding: 1px 5px;
+  border-radius: var(--radius-sm); color: var(--foreground);
+  border: 1px solid var(--border);
+}
+
+.ai-steps {
+  display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px;
+}
+.ai-step {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 24px; padding: 0 10px;
+  border-radius: var(--radius-full);
+  background: var(--muted);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-fg);
+}
+.ai-step::before { content: '⌘'; font-size: 10px; }
+
+/* ── CHART CONTAINERS ── */
+.chart-card { margin: 24px 0; }
+.chart-title { font-size: 13px; font-weight: 600; color: var(--foreground); margin-bottom: 2px; }
+.chart-sub   { font-size: 12px; color: var(--muted-fg); margin-bottom: 16px; }
+
+/* ── J-CURVE ── */
+.jcurve { margin: 24px 0; }
+.jcurve-row {
+  display: grid;
+  grid-template-columns: 28px 1fr 52px 56px;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.jcurve-star { font-size: 12px; font-weight: 500; text-align: right; color: var(--muted-fg); }
+.jcurve-track {
+  height: 24px; background: var(--muted);
+  border-radius: var(--radius-sm); overflow: hidden;
+  border: 1px solid var(--border);
+}
+.jcurve-fill {
+  height: 100%; border-radius: var(--radius-sm);
+  transition: width 1s cubic-bezier(0.16, 1, 0.3, 1);
+  width: 0;
+  display: flex; align-items: center; padding-left: 8px;
+  font-family: var(--font-mono); font-size: 11px; color: white;
+}
+.jcurve-count { font-family: var(--font-mono); font-size: 11px; color: var(--muted-fg); text-align: right; }
+.jcurve-pct   { font-size: 13px; font-weight: 600; }
+
+/* ── COMPARE ── */
+.compare-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 12px; margin: 24px 0;
+}
+@media (max-width: 540px) { .compare-grid { grid-template-columns: 1fr; } }
+
+.compare-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
+}
+.compare-heading {
+  font-size: 13px; font-weight: 600; margin-bottom: 16px;
+  padding-bottom: 12px; border-bottom: 1px solid var(--border);
+  color: var(--muted-fg);
+}
+.compare-row {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding: 9px 0; border-bottom: 1px solid var(--border);
+}
+.compare-row:last-child { border-bottom: none; }
+.compare-key { font-size: 13px; color: var(--muted-fg); }
+.compare-val { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+
+/* ── FOOTER ── */
+.site-footer {
+  border-top: 1px solid var(--border);
+  padding: 32px 24px;
+  max-width: 860px;
+  margin: 0 auto;
+}
+.footer-inner {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;
+}
+.footer-name { font-size: 14px; font-weight: 600; }
+.footer-links { display: flex; gap: 20px; flex-wrap: wrap; }
+.footer-links a { font-size: 13px; color: var(--muted-fg); text-decoration: none; }
+.footer-links a:hover { color: var(--foreground); }
+
+/* ── SCROLL REVEAL ── */
+.reveal { opacity: 0; transform: translateY(16px); transition: opacity 0.6s ease, transform 0.6s ease; }
+.reveal.in { opacity: 1; transform: none; }
+
+/* ── BADGE ROW ── */
+.badge-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="site-header">
+  <div class="header-inner">
+    <div class="logo">
+      s3explore
+      <span class="logo-badge">v0.1.0</span>
+    </div>
+    <div class="header-links">
+      <a href="https://github.com/PatrickRoyMac/s3_data_explorer" class="btn btn-outline" target="_blank">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"/></svg>
+        GitHub
+      </a>
+      <a href="https://pypi.org/project/s3explore" class="btn btn-primary" target="_blank">pip install s3explore</a>
+    </div>
+  </div>
+</header>
+
+<main class="main">
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="hero-eyebrow">
+      <span class="badge badge-secondary">Data Engineering</span>
+      <span class="badge badge-secondary">AI-Assisted Discovery</span>
+    </div>
+
+    <h1>Before you build the pipeline,<br>understand the data.</h1>
+
+    <p class="hero-lead">
+      Most teams skip data discovery — they jump to ETL and spend weeks fixing schemas,
+      missing fields, and wrong assumptions. <strong>s3explore</strong> lets you query S3 files
+      directly with SQL before a single pipeline is written.
+    </p>
+
+    <div class="hero-actions">
+      <div class="install-command"><span>$</span> pip install s3explore</div>
+      <a href="https://github.com/PatrickRoyMac/s3_data_explorer" class="btn btn-outline" target="_blank">View on GitHub →</a>
+    </div>
+
+    <div class="stat-row reveal">
+      <div class="stat-cell">
+        <div class="stat-number">150M</div>
+        <div class="stat-label">rows queried below</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-number">0</div>
+        <div class="stat-label">databases needed</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-number">5</div>
+        <div class="stat-label">CLI commands</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-number">&lt;60s</div>
+        <div class="stat-label">to first insight</div>
+      </div>
+    </div>
+  </div>
+
+  <hr class="separator">
+
+  <!-- THE TOOL -->
+  <div class="section reveal">
+    <p class="section-eyebrow">The Tool</p>
+    <h2>SQL on S3. No infrastructure required.</h2>
+    <p class="section-body">
+      s3explore wraps <strong>chDB</strong> (ClickHouse's embedded Python engine) and boto3.
+      Point it at any S3 path and query Parquet, JSON, or CSV files directly —
+      no Athena, no Glue, no cluster.
+    </p>
+
+    <div class="code-block">
+      <div class="code-block-header">
+        <div class="window-dots">
+          <div class="window-dot"></div>
+          <div class="window-dot"></div>
+          <div class="window-dot"></div>
+        </div>
+        <span class="code-block-label">terminal</span>
+      </div>
+      <div class="code-block-body">
+        <span class="t-line"><span class="t-prompt">$ </span><span class="t-cmd">s3explore schema <span class="t-str">"s3://my-bucket/events/*.parquet"</span></span></span>
+        <span class="t-line t-comment"># → 15 columns: event_type, user_id, timestamp, region...</span>
+        <span class="t-line"> </span>
+        <span class="t-line"><span class="t-prompt">$ </span><span class="t-cmd">s3explore count <span class="t-str">"s3://my-bucket/events/*.parquet"</span></span></span>
+        <span class="t-line t-comment"># → Row counts per file across all partitions</span>
+        <span class="t-line"> </span>
+        <span class="t-line"><span class="t-prompt">$ </span><span class="t-cmd">s3explore query <span class="t-str">"s3://my-bucket/events/*.parquet"</span> \</span></span>
+        <span class="t-line"><span class="t-cmd">&nbsp;&nbsp;--sql <span class="t-str">"SELECT event_type, count() FROM {table} GROUP BY 1"</span></span></span>
+        <span class="t-line"><span class="t-ok"># → Results in seconds. No database.</span></span>
+      </div>
+    </div>
+
+    <div class="badge-row">
+      <span class="badge badge-secondary">Parquet</span>
+      <span class="badge badge-secondary">JSON / GZ</span>
+      <span class="badge badge-secondary">CSV</span>
+      <span class="badge badge-secondary">AWS SSO</span>
+      <span class="badge badge-secondary">Public buckets</span>
+    </div>
+  </div>
+
+  <hr class="separator">
+
+  <!-- AI WORKFLOW -->
+  <div class="section reveal">
+    <p class="section-eyebrow">The AI Workflow</p>
+    <h2>Give your AI an S3 bucket.<br>Get a data story back.</h2>
+    <p class="section-body">
+      With <code style="font-family:var(--font-mono);font-size:13px;background:var(--muted);padding:1px 6px;border-radius:var(--radius-sm);border:1px solid var(--border)">--format json</code> output, s3explore pipes cleanly into Claude Code.
+      Drop the tool and its <strong>CLAUDE.md</strong> into any project — Claude reads
+      all five commands and runs the full discovery sequence autonomously.
+    </p>
+
+    <div class="ai-thread">
+      <div class="ai-turn">
+        <div class="ai-avatar user">you</div>
+        <div class="ai-turn-body">
+          <div class="ai-turn-name">Engineer</div>
+          <div class="ai-turn-text">
+            "I have Parquet files landing in <code>s3://my-bucket/events/year=2025/</code> —
+            explore them and tell me what's interesting before I build the pipeline."
+          </div>
+        </div>
+      </div>
+      <div class="ai-turn">
+        <div class="ai-avatar claude">AI</div>
+        <div class="ai-turn-body">
+          <div class="ai-turn-name">Claude Code — running s3explore</div>
+          <div class="ai-steps">
+            <span class="ai-step">ls</span>
+            <span class="ai-step">schema</span>
+            <span class="ai-step">count</span>
+            <span class="ai-step">sample</span>
+            <span class="ai-step">query</span>
+          </div>
+          <div class="ai-turn-text" style="margin-top:12px;">
+            "Found 847 Parquet files across 12 months. Schema has 23 columns —
+            <code>event_type</code> is 34% null. File sizes vary 10× between partitions
+            suggesting uneven write loads. 8% of rows have <code>user_id = null</code> —
+            worth flagging before ingestion."
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="callout blue">
+      <div class="callout-icon">💡</div>
+      <div class="callout-body">
+        You just learned about a <strong>schema issue, a data quality problem, and a partition
+        imbalance</strong> — before writing a single line of pipeline code. That's the point.
+      </div>
+    </div>
+  </div>
+
+  <hr class="separator">
+
+  <!-- DATASET INTRO -->
+  <div class="section reveal">
+    <p class="section-eyebrow">Live Example — Amazon Reviews</p>
+    <h2>We ran it on a real public dataset.<br>Here's what came back.</h2>
+    <p class="section-body">
+      Amazon's public reviews dataset lives in S3 as Parquet — no authentication needed.
+      We queried it cold with five commands. <strong>150 million rows. No database.</strong>
+    </p>
+
+    <div class="stat-row" style="margin-bottom:24px;">
+      <div class="stat-cell">
+        <div class="stat-number" style="color:#2563eb">150M</div>
+        <div class="stat-label">total reviews</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-number" style="color:#d97706">20 yrs</div>
+        <div class="stat-label">1995 → 2015</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-number" style="color:#16a34a">8</div>
+        <div class="stat-label">Parquet files</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-number">4.18★</div>
+        <div class="stat-label">overall avg rating</div>
+      </div>
+    </div>
+
+    <!-- YEAR CHART -->
+    <div class="card chart-card">
+      <div class="card-header">
+        <div class="card-title">Review volume &amp; avg rating by year</div>
+        <div class="card-description">Volume exploded 220,000× from 1995 to 2014 — the mobile era changed everything</div>
+      </div>
+      <div class="card-content">
+        <canvas id="yearChart" height="230"></canvas>
+      </div>
+    </div>
+
+    <div class="callout amber">
+      <div class="callout-icon">📉</div>
+      <div class="callout-body">
+        Average ratings hit their lowest point in <strong>2010–2011 (4.052★)</strong> as electronics
+        and smartphone accessories flooded the platform — then recovered as verified purchases and
+        content categories grew.
+      </div>
+    </div>
+  </div>
+
+  <hr class="separator">
+
+  <!-- FINDING 01: J-CURVE -->
+  <div class="section reveal">
+    <p class="section-eyebrow">Finding 01</p>
+    <h2>The J-curve: people review<br>when they love or hate.</h2>
+    <p class="section-body">
+      62% of all reviews are 5-star. But 1-star <strong>outranks 2-star by 65%</strong> —
+      the "mildly disappointed" almost never bother writing. Anger or delight. Nothing in between.
+    </p>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Star rating distribution — 150M reviews</div>
+        <div class="card-description">The classic J-curve of online reviews</div>
+      </div>
+      <div class="card-content" id="jcurve">
+        <div class="jcurve">
+          <div class="jcurve-row">
+            <span class="jcurve-star">5★</span>
+            <div class="jcurve-track"><div class="jcurve-fill" data-w="61.7" style="background:#18181b">61.7%</div></div>
+            <span class="jcurve-count">93.2M</span>
+            <span class="jcurve-pct" style="color:#18181b">61.7%</span>
+          </div>
+          <div class="jcurve-row">
+            <span class="jcurve-star">4★</span>
+            <div class="jcurve-track"><div class="jcurve-fill" data-w="17.4" style="background:#52525b">17.4%</div></div>
+            <span class="jcurve-count">26.2M</span>
+            <span class="jcurve-pct" style="color:#52525b">17.4%</span>
+          </div>
+          <div class="jcurve-row">
+            <span class="jcurve-star">3★</span>
+            <div class="jcurve-track"><div class="jcurve-fill" data-w="8.0" style="background:#a1a1aa">8.0%</div></div>
+            <span class="jcurve-count">12.1M</span>
+            <span class="jcurve-pct" style="color:#a1a1aa">8.0%</span>
+          </div>
+          <div class="jcurve-row">
+            <span class="jcurve-star">2★</span>
+            <div class="jcurve-track"><div class="jcurve-fill" data-w="4.8" style="background:#f97316">4.8%</div></div>
+            <span class="jcurve-count">7.3M</span>
+            <span class="jcurve-pct" style="color:#f97316">4.8%</span>
+          </div>
+          <div class="jcurve-row">
+            <span class="jcurve-star">1★</span>
+            <div class="jcurve-track"><div class="jcurve-fill" data-w="8.0" style="background:#dc2626">8.0%</div></div>
+            <span class="jcurve-count">12.1M</span>
+            <span class="jcurve-pct" style="color:#dc2626">8.0%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <hr class="separator">
+
+  <!-- FINDING 02: CATEGORIES -->
+  <div class="section reveal">
+    <p class="section-eyebrow">Finding 02</p>
+    <h2>Tech categories are the<br>most frustrating to buy.</h2>
+    <p class="section-body">
+      Books, Music, and Video score above 4.3★. Wireless, Home Entertainment, and Electronics
+      can't crack 4.0★. <strong>Content satisfies. Hardware disappoints.</strong>
+    </p>
+
+    <div class="card chart-card">
+      <div class="card-header">
+        <div class="card-title">Avg star rating by category</div>
+        <div class="card-description">High-volume categories only — ordered by rating</div>
+      </div>
+      <div class="card-content">
+        <canvas id="catChart" height="330"></canvas>
+      </div>
+    </div>
+
+    <div class="callout">
+      <div class="callout-icon">📱</div>
+      <div class="callout-body">
+        <strong>Wireless (3.89★)</strong> is the worst-rated high-volume category —
+        9 million reviews, 20.7% of them negative. If this were your pipeline, you'd
+        want to know that before building a star-rating feature.
+      </div>
+    </div>
+  </div>
+
+  <hr class="separator">
+
+  <!-- FINDING 03: VINE -->
+  <div class="section reveal">
+    <p class="section-eyebrow">Finding 03</p>
+    <h2>Free product = harsher review.<br>Vine reviewers are more honest.</h2>
+    <p class="section-body">
+      Vine reviewers get products for free — you'd expect gratitude. The data disagrees.
+      They give <strong>fewer 5-stars</strong> and their reviews get <strong>2× more helpful votes</strong>.
+      Obligation to be thorough beats incentive to be positive.
+    </p>
+
+    <div class="compare-grid">
+      <div class="compare-card">
+        <div class="compare-heading">Regular Reviewer</div>
+        <div class="compare-row">
+          <span class="compare-key">Avg rating</span>
+          <span class="compare-val">4.20★</span>
+        </div>
+        <div class="compare-row">
+          <span class="compare-key">% 5-star</span>
+          <span class="compare-val">61.8%</span>
+        </div>
+        <div class="compare-row">
+          <span class="compare-key">Avg helpful votes</span>
+          <span class="compare-val" style="color:var(--muted-fg)">1.9</span>
+        </div>
+        <div class="compare-row">
+          <span class="compare-key">Total reviews</span>
+          <span class="compare-val" style="font-size:16px; color:var(--muted-fg)">150.3M</span>
+        </div>
+      </div>
+      <div class="compare-card" style="border-color:#fde68a; background:#fffbeb;">
+        <div class="compare-heading" style="color:#92400e;">Vine Reviewer — free product</div>
+        <div class="compare-row" style="border-color:#fde68a;">
+          <span class="compare-key" style="color:#92400e;">Avg rating</span>
+          <span class="compare-val" style="color:#d97706;">4.08★</span>
+        </div>
+        <div class="compare-row" style="border-color:#fde68a;">
+          <span class="compare-key" style="color:#92400e;">% 5-star</span>
+          <span class="compare-val" style="color:#d97706;">40.4%</span>
+        </div>
+        <div class="compare-row" style="border-color:#fde68a;">
+          <span class="compare-key" style="color:#92400e;">Avg helpful votes</span>
+          <span class="compare-val" style="color:#16a34a;">3.76</span>
+        </div>
+        <div class="compare-row" style="border-color:#fde68a;">
+          <span class="compare-key" style="color:#92400e;">Total reviews</span>
+          <span class="compare-val" style="font-size:16px; color:#92400e;">666K</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="compare-grid">
+      <div class="compare-card">
+        <div class="compare-heading">Verified Purchase</div>
+        <div class="compare-row">
+          <span class="compare-key">Avg rating</span>
+          <span class="compare-val">4.23★</span>
+        </div>
+        <div class="compare-row">
+          <span class="compare-key">Avg helpful votes</span>
+          <span class="compare-val" style="color:var(--muted-fg)">1.31</span>
+        </div>
+      </div>
+      <div class="compare-card">
+        <div class="compare-heading">Unverified Purchase</div>
+        <div class="compare-row">
+          <span class="compare-key">Avg rating</span>
+          <span class="compare-val">4.10★</span>
+        </div>
+        <div class="compare-row">
+          <span class="compare-key">Avg helpful votes</span>
+          <span class="compare-val" style="color:#16a34a;">4.00</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <hr class="separator">
+
+  <!-- TRY IT -->
+  <div class="section reveal">
+    <p class="section-eyebrow">Try It Now</p>
+    <h2>No AWS account needed.<br>Run it in two minutes.</h2>
+    <p class="section-body">
+      The Amazon reviews dataset is public. Install s3explore and run the query below —
+      it works out of the box. No credentials, no setup.
+    </p>
+
+    <div class="code-block">
+      <div class="code-block-header">
+        <div class="window-dots">
+          <div class="window-dot"></div>
+          <div class="window-dot"></div>
+          <div class="window-dot"></div>
+        </div>
+        <span class="code-block-label">no AWS account needed</span>
+      </div>
+      <div class="code-block-body">
+        <span class="t-line"><span class="t-prompt">$ </span><span class="t-cmd">pip install s3explore</span></span>
+        <span class="t-line"> </span>
+        <span class="t-line"><span class="t-prompt">$ </span><span class="t-cmd">s3explore query \</span></span>
+        <span class="t-line"><span class="t-cmd">&nbsp;&nbsp;<span class="t-str">"s3://datasets-documentation/amazon_reviews/*.parquet"</span> \</span></span>
+        <span class="t-line"><span class="t-cmd">&nbsp;&nbsp;--sql <span class="t-str">"SELECT product_category,</span></span></span>
+        <span class="t-line"><span class="t-str">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;round(avg(star_rating), 2) AS avg_stars,</span></span>
+        <span class="t-line"><span class="t-str">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;count() AS reviews</span></span>
+        <span class="t-line"><span class="t-str">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;FROM {table}</span></span>
+        <span class="t-line"><span class="t-str">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;GROUP BY 1 ORDER BY 2 DESC"</span></span>
+        <span class="t-line"> </span>
+        <span class="t-line t-ok"># → 150M rows. Results in seconds. No database.</span>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- FOOTER -->
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span class="footer-name">s3explore</span>
+    <div class="footer-links">
+      <a href="https://pypi.org/project/s3explore" target="_blank">PyPI</a>
+      <a href="https://github.com/PatrickRoyMac/s3_data_explorer" target="_blank">GitHub</a>
+      <a href="https://github.com/PatrickRoyMac/s3_data_explorer/blob/main/notebook_template.ipynb" target="_blank">Notebook template</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+// shadcn chart colors
+const C1 = '#18181b', C2 = '#71717a', C3 = '#2563eb', C4 = '#16a34a', C5 = '#dc2626';
+
+Chart.defaults.color = '#71717a';
+Chart.defaults.font.family = "'Inter', sans-serif";
+Chart.defaults.font.size = 12;
+
+// ── YEAR CHART ────────────────────────────────────────────────────────────
+const yCtx = document.getElementById('yearChart').getContext('2d');
+const yLabels = ['1995','1996','1997','1998','1999','2000','2001','2002','2003','2004',
+                 '2005','2006','2007','2008','2009','2010','2011','2012','2013','2014','2015'];
+const yVol    = [0.0002,0.005,0.037,0.163,0.435,0.982,0.881,0.919,1.023,1.066,
+                 1.230,1.304,2.033,2.329,2.961,3.868,6.112,11.541,28.034,44.128,41.906];
+const yRating = [4.617,4.600,4.434,4.361,4.282,4.257,4.195,4.157,4.110,4.057,
+                 4.061,4.096,4.167,4.129,4.111,4.069,4.052,4.119,4.198,4.229,4.250];
+
+const gVol = yCtx.createLinearGradient(0,0,0,230);
+gVol.addColorStop(0, 'rgba(37,99,235,0.15)');
+gVol.addColorStop(1, 'rgba(37,99,235,0)');
+
+new Chart(yCtx, {
+  type: 'bar',
+  data: {
+    labels: yLabels,
+    datasets: [
+      { label: 'Reviews (M)', data: yVol, backgroundColor: gVol, borderColor: '#2563eb',
+        borderWidth: 1, borderRadius: 2, yAxisID: 'y' },
+      { label: 'Avg Rating', data: yRating, type: 'line', borderColor: '#e07234',
+        backgroundColor: 'transparent', borderWidth: 2, pointRadius: 2.5,
+        pointBackgroundColor: '#e07234', tension: 0.4, yAxisID: 'y2' }
+    ]
+  },
+  options: {
+    responsive: true,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { labels: { boxWidth: 10, padding: 16, color: '#71717a' } },
+      tooltip: { backgroundColor: '#fff', borderColor: '#e4e4e7', borderWidth: 1,
+        titleColor: '#18181b', bodyColor: '#71717a', padding: 10,
+        callbacks: { label: c => c.dataset.label === 'Avg Rating'
+          ? ' ' + c.raw.toFixed(3) + '★'
+          : ' ' + c.raw.toFixed(2) + 'M reviews' } }
+    },
+    scales: {
+      x: { grid: { color: '#f4f4f5' }, ticks: { color: '#a1a1aa', maxRotation: 45 } },
+      y: { grid: { color: '#f4f4f5' }, ticks: { color: '#a1a1aa', callback: v => v+'M' } },
+      y2: { position: 'right', grid: { display: false },
+        ticks: { color: '#a1a1aa', callback: v => v.toFixed(1)+'★' }, min: 3.8, max: 4.8 }
+    }
+  }
+});
+
+// ── CATEGORY CHART ────────────────────────────────────────────────────────
+const cCtx = document.getElementById('catChart').getContext('2d');
+const cats = [
+  ['Music',4.44],['Books',4.34],['Video DVD',4.30],['Automotive',4.25],
+  ['Shoes',4.24],['Sports',4.23],['Kitchen',4.21],['Toys',4.21],
+  ['Beauty',4.19],['Home',4.18],['Apparel',4.11],['PC',4.09],
+  ['Office Products',4.07],['Electronics',4.04],['Mobile Apps',3.98],['Wireless',3.89]
+].reverse();
+
+new Chart(cCtx, {
+  type: 'bar',
+  data: {
+    labels: cats.map(c=>c[0]),
+    datasets: [{
+      data: cats.map(c=>c[1]),
+      backgroundColor: cats.map(c => c[1] < 4.0 ? '#fef2f2' : c[1] >= 4.3 ? '#eff6ff' : '#f4f4f5'),
+      borderColor:     cats.map(c => c[1] < 4.0 ? '#dc2626' : c[1] >= 4.3 ? '#2563eb' : '#d4d4d8'),
+      borderWidth: 1, borderRadius: 4, borderSkipped: false,
+    }]
+  },
+  options: {
+    indexAxis: 'y', responsive: true,
+    plugins: {
+      legend: { display: false },
+      tooltip: { backgroundColor: '#fff', borderColor: '#e4e4e7', borderWidth: 1,
+        titleColor: '#18181b', bodyColor: '#71717a', padding: 10,
+        callbacks: { label: c => '  ' + c.raw.toFixed(2) + '★' } }
+    },
+    scales: {
+      x: { min: 3.7, max: 4.6, grid: { color: '#f4f4f5' },
+        ticks: { color: '#a1a1aa', callback: v => v.toFixed(1)+'★' } },
+      y: { grid: { display: false }, ticks: { color: '#71717a', font: { size: 12 } } }
+    }
+  }
+});
+
+// ── SCROLL REVEAL ─────────────────────────────────────────────────────────
+const obs = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); obs.unobserve(e.target); } });
+}, { threshold: 0.08 });
+document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
+
+// ── J-CURVE BARS ──────────────────────────────────────────────────────────
+const jObs = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      e.target.querySelectorAll('.jcurve-fill').forEach(b => { b.style.width = b.dataset.w + '%'; });
+      jObs.unobserve(e.target);
+    }
+  });
+}, { threshold: 0.3 });
+const jEl = document.getElementById('jcurve');
+if (jEl) jObs.observe(jEl);
+</script>
+</body>
+</html>
