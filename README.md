@@ -15,21 +15,13 @@ Works as a **CLI**, a **Jupyter notebook library**, and produces **structured JS
 
 ## Installation
 
-**From GitHub (recommended):**
 ```bash
-pip install git+https://github.com/PatrickRoyMac/s3_data_explorer.git
-```
-Then run from anywhere:
-```bash
-s3explore --help
+pip install s3explore
 ```
 
-**Or clone and run locally:**
+**Or directly from GitHub:**
 ```bash
-git clone https://github.com/PatrickRoyMac/s3_data_explorer.git
-cd s3explore
-pip install -r requirements.txt
-s3explore --help
+pip install git+https://github.com/PatrickRoyMac/s3_data_explorer.git
 ```
 
 ---
